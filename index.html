@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Sagec Plan Élec — V3 UX+ (Fix 5)</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <div class="brand">Sagec — Plan Élec</div>
+      <div class="meta">
+        <label>Logement <input id="numeroLogement" placeholder="A12"/></label>
+        <label>Résidence <input id="nomResidence" placeholder="Les Tilleuls"/></label>
+        <label class="file-label">
+          Importer plan (PNG/JPG/PDF)
+          <input type="file" id="fileInput" accept=".png,.jpg,.jpeg,.pdf,application/pdf"/>
+        </label>
+        <div id="pdfControls" class="pdf-controls" style="display:none;">
+          <button id="prevPage" title="Page précédente">◀</button>
+          <span id="pageInfo">1 / 1</span>
+          <button id="nextPage" title="Page suivante">▶</button>
+        </div>
+        <label class="scale">
+          Échelle (cm/px)
+          <input id="scaleInput" type="number" min="0.001" step="0.01" value="1" />
+        </label>
+        <button id="calibrateBtn" class="calibrate">Calibrer</button>
+
+        <label class="file-label">
+          Logo (PNG/JPG/SVG)
+          <input type="file" id="logoInput" accept=".png,.jpg,.jpeg,.svg,image/png,image/jpeg,image/svg+xml"/>
+        </label>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <div id="canvasWrap" class="canvas-wrap">
+        <canvas id="planCanvas"></canvas>
+        <div class="hint">
+          Molette : zoom • Viseur : déplacer • Enter : valider circuit • Échap : annuler • ⌫ : point précédent
+        </div>
+        <div id="starter" class="starter">
+          <div class="card">
+            <h3>Bienvenue 👋</h3>
+            <p>Importez un plan (PNG/JPG/PDF), puis utilisez les outils à droite.</p>
+            <ul>
+              <li>📌 <b>+ Ajouter</b> → pose d’éléments (hauteur demandée sauf lampe).</li>
+              <li>🔌 <b>Câble</b> → tracer un circuit (aperçu temps réel). <b>Enter</b> pour valider.</li>
+              <li>📏 <b>Mesure</b> → cliquez A puis B pour mesurer (cm). Calibrez l’échelle pour plus de précision.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- Barre d'outils verticale à droite -->
+      <aside class="rightbar">
+        <button class="tool-btn" id="toolMask" title="Gomme (effacer sur le plan)">
+          <svg viewBox="0 0 24 24" width="22" height="22"><path d="M3 16l7-7 7 7-4 4H7z" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+          <span>Gomme</span>
+        </button>
+
+        <button class="tool-btn" id="toolAdd" title="Ajouter des éléments">
+          <svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+          <span>Ajouter</span>
+        </button>
+
+        <button class="tool-btn" id="toolCircuit" title="Tracer un circuit">
+          <svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 12c2-4 6-4 8 0s6 4 8 0" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+          <span>Circuit</span>
+        </button>
+        <button class="tool-btn subtle" id="finishCircuit" title="Terminer le circuit" style="display:none;">
+          ✔︎ Terminer
+        </button>
+
+        <button class="tool-btn" id="toolMeasure" title="Mesure rapide">
+          <svg viewBox="0 0 24 24" width="22" height="22"><rect x="3" y="10" width="18" height="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7 10v4M11 10v4M15 10v4M19 10v4" stroke="currentColor" stroke-width="2"/></svg>
+          <span>Mesure</span>
+        </button>
+
+        <button class="tool-btn" id="toolPan" title="Viseur (déplacer le plan)">
+          <svg viewBox="0 0 24 24" width="22" height="22"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+          <span>Viseur</span>
+        </button>
+
+        <button class="tool-btn" id="toolMove" title="Déplacer un élément">
+          <svg viewBox="0 0 24 24" width="22" height="22">
+            <path d="M12 2l2.5 2.5L12 7.1 9.5 4.5 12 2zM12 16.9l2.5 2.6L12 22l-2.5-2.5L12 16.9zM2 12l2.5-2.5L7.1 12 4.5 14.5 2 12zM16.9 12l2.6-2.5L22 12l-2.5 2.5L16.9 12z" fill="currentColor"/>
+            <circle cx="12" cy="12" r="2" fill="currentColor"/>
+          </svg>
+          <span>Déplacer</span>
+        </button>
+
+        <button class="tool-btn" id="toolUndo" title="Annuler (Ctrl+Z)">
+          <svg viewBox="0 0 24 24" width="22" height="22"><path d="M9 14l-4-4 4-4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20a8 8 0 0 0-8-8H5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+          <span>Annuler</span>
+        </button>
+
+        <button class="tool-btn primary" id="toolDownload" title="Télécharger le document final">
+          <svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 3v12M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 21h14" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+          <span>Télécharger</span>
+        </button>
+      </aside>
+
+      <!-- Palette d'ajout (FIXED overlay: ne disparaît plus en zoom) -->
+      <aside class="palette fixed hidden" id="palette">
+        <div class="palette-header">
+          <div>Éléments à ajouter</div>
+          <button id="closePalette" title="Fermer">✕</button>
+        </div>
+        <div class="palette-list">
+          <button class="elt" data-type="prise_standard">Prise 16A</button>
+          <button class="elt" data-type="prise_etanche">Prise étanche</button>
+          <button class="elt" data-type="prise_rj45">Prise RJ45</button>
+          <button class="elt" data-type="prise_tv">Prise TV</button>
+          <button class="elt" data-type="prise_micro_onde">Prise Micro-ondes</button>
+          <button class="elt" data-type="prise_four">Prise Four</button>
+          <button class="elt" data-type="prise_frigo">Prise Frigo</button>
+          <button class="elt" data-type="prise_mal">Prise MAL</button>
+          <button class="elt" data-type="prise_lave_vaisselle">Prise LV</button>
+          <button class="elt" data-type="seche_linge">Sèche-linge</button>
+          <button class="elt" data-type="seche_serviette">Sèche-serviette</button>
+          <button class="elt" data-type="robinet_puisage">Robinet de puisage</button>
+          <button class="elt" data-type="interrupteur">Interrupteur</button>
+          <button class="elt" data-type="lampe">Point lumineux</button>
+        </div>
+        <div id="heightPicker" class="height-picker hidden">
+          <label>Hauteur (cm) <input id="heightCm" type="number" min="0" max="300" value="30"/></label>
+          <button id="confirmHeight">OK</button>
+        </div>
+      </aside>
+
+      <!-- Panneau compact pour la gomme -->
+      <div id="maskPanel" class="mask-panel hidden">
+        <label>Taille gomme
+          <input id="maskSize" type="range" min="10" max="200" value="60"/>
+        </label>
+      </div>
+    </main>
+  </div>
+
+  <!-- PDF.js local (ajoutez les fichiers dans /libs/pdfjs/) -->
+  <script>
+    (function tryLocal(){
+      var s = document.createElement('script');
+      s.src = './libs/pdfjs/pdf.min.js';
+      s.onload = function(){
+        if (window.pdfjsLib) {
+          try { pdfjsLib.GlobalWorkerOptions.workerSrc = './libs/pdfjs/pdf.worker.min.js'; } catch(e){}
+        }
+      };
+      document.body.appendChild(s);
+    })();
+  </script>
+  <script src="app.js"></script>
+</body>
+</html>
